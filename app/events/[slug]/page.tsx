@@ -9,6 +9,7 @@ import type { PublicEvent } from "@/lib/types";
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 function feeSummary(event: PublicEvent) {
+  if (event.is_free) return "ফ্রি";
   const priced = event.segments?.some((segment) => segment.fee_amount > 0);
   if (priced && event.fee_amount > 0) return `${money(event.fee_amount, event.currency)} + সেগমেন্টের ফি`;
   if (priced) return "সেগমেন্ট অনুযায়ী";
@@ -91,7 +92,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
                   <article key={segment.id} className="card p-4">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="font-bold break-words">{segment.name}</h3>
-                      <span className="badge badge-plain badge-green shrink-0">{money(segment.fee_amount, event.currency)}</span>
+                      {!event.is_free && <span className="badge badge-plain badge-green shrink-0">{money(segment.fee_amount, event.currency)}</span>}
                     </div>
                     {segment.description && <p className="mt-1 text-sm muted">{segment.description}</p>}
                     <div className="mt-3 space-y-1 text-sm">

@@ -6,6 +6,7 @@ import { AloionMark } from "@/components/aloion-mark";
 import { FieldLabel } from "@/components/field-label";
 import { api } from "@/lib/api";
 import { CATEGORIES, fromLocalInput } from "@/lib/format";
+import { FreeOrPaid } from "@/components/desk/settings";
 import { PageLoading } from "@/components/ui";
 import { useSession } from "@/lib/session";
 
@@ -14,6 +15,7 @@ export default function NewEventPage() {
   const { user, loading, login } = useSession();
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
+  const [free, setFree] = useState(true);
   const [form, setForm] = useState({
     title: "",
     summary: "",
@@ -34,6 +36,7 @@ export default function NewEventPage() {
     fee_amount: "0",
     bkash_number: "",
     nagad_number: "",
+    rocket_number: "",
     visibility: "public",
   });
 
@@ -90,9 +93,11 @@ export default function NewEventPage() {
         online_url: form.online_url,
         has_capacity: form.capacity !== "",
         capacity: Number(form.capacity) || undefined,
-        fee_amount: Number(form.fee_amount) || 0,
-        bkash_number: form.bkash_number,
-        nagad_number: form.nagad_number,
+        is_free: free,
+        fee_amount: free ? 0 : Number(form.fee_amount) || 0,
+        bkash_number: free ? "" : form.bkash_number,
+        nagad_number: free ? "" : form.nagad_number,
+        rocket_number: free ? "" : form.rocket_number,
         visibility: form.visibility,
       });
       router.push(`/organizer/events/${workspace.event.id}`);
@@ -174,15 +179,23 @@ export default function NewEventPage() {
             <FieldLabel label="মোট সিট">
               <input className="field" inputMode="numeric" placeholder="খালি থাকলে সীমা নেই" value={form.capacity} onChange={(event) => set("capacity", event.target.value)} />
             </FieldLabel>
-            <FieldLabel label="মূল রেজিস্ট্রেশন ফি">
-              <input className="field" inputMode="decimal" placeholder="সেগমেন্টের ফি আলাদা" value={form.fee_amount} onChange={(event) => set("fee_amount", event.target.value)} />
-            </FieldLabel>
-            <FieldLabel label="বিকাশ নম্বর">
-              <input className="field" inputMode="tel" placeholder="০১XXXXXXXXX" value={form.bkash_number} onChange={(event) => set("bkash_number", event.target.value)} />
-            </FieldLabel>
-            <FieldLabel label="নগদ নম্বর">
-              <input className="field" inputMode="tel" placeholder="০১XXXXXXXXX" value={form.nagad_number} onChange={(event) => set("nagad_number", event.target.value)} />
-            </FieldLabel>
+            <FreeOrPaid free={free} onChange={setFree} />
+            {!free && (
+              <>
+                <FieldLabel label="মূল রেজিস্ট্রেশন ফি">
+                  <input className="field" inputMode="decimal" placeholder="সেগমেন্টের ফি আলাদা" value={form.fee_amount} onChange={(event) => set("fee_amount", event.target.value)} />
+                </FieldLabel>
+                <FieldLabel label="বিকাশ নম্বর">
+                  <input className="field" inputMode="tel" placeholder="০১XXXXXXXXX" value={form.bkash_number} onChange={(event) => set("bkash_number", event.target.value)} />
+                </FieldLabel>
+                <FieldLabel label="নগদ নম্বর">
+                  <input className="field" inputMode="tel" placeholder="০১XXXXXXXXX" value={form.nagad_number} onChange={(event) => set("nagad_number", event.target.value)} />
+                </FieldLabel>
+                <FieldLabel label="রকেট নম্বর">
+                  <input className="field" inputMode="tel" placeholder="০১XXXXXXXXXX" value={form.rocket_number} onChange={(event) => set("rocket_number", event.target.value)} />
+                </FieldLabel>
+              </>
+            )}
             <FieldLabel label="কে দেখতে পাবে">
               <select className="field" value={form.visibility} onChange={(event) => set("visibility", event.target.value)}>
                 <option value="public">পাবলিক</option>

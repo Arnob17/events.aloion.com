@@ -99,7 +99,7 @@ export function Segments({ workspace, reload }: Props) {
         render={(segment) => (
           <RowShell
             title={segment.name}
-            badges={<Badge tone="green" plain>{money(segment.fee_amount, event.currency)}</Badge>}
+            badges={event.is_free ? undefined : <Badge tone="green" plain>{money(segment.fee_amount, event.currency)}</Badge>}
             meta={[segment.starts_at ? when(segment.starts_at, event.timezone) : "", segment.location, `${num(segment.registration_count || 0)} জন${segment.capacity ? ` / ${num(segment.capacity)}` : ""}`].filter(Boolean).join(" · ")}
             onEdit={() => setEditing(segment)}
             onDelete={() => remove(segment)}
@@ -116,7 +116,7 @@ export function Segments({ workspace, reload }: Props) {
   );
 }
 
-function SegmentForm({ segment, saving, onClose, onSave }: { workspace: Workspace; segment: Segment | null; saving: boolean; onClose: () => void; onSave: (body: object, id?: number) => void }) {
+function SegmentForm({ workspace, segment, saving, onClose, onSave }: { workspace: Workspace; segment: Segment | null; saving: boolean; onClose: () => void; onSave: (body: object, id?: number) => void }) {
   const [form, setForm] = useState({
     name: segment?.name || "",
     description: segment?.description || "",
@@ -148,7 +148,7 @@ function SegmentForm({ segment, saving, onClose, onSave }: { workspace: Workspac
         <FieldLabel label="শেষ"><input className="field" type="datetime-local" value={form.ends} onChange={set("ends")} /></FieldLabel>
         <FieldLabel label="কোথায়"><input className="field" placeholder="কক্ষ বা মঞ্চ" value={form.location} onChange={set("location")} /></FieldLabel>
         <FieldLabel label="যোগ্যতা"><input className="field" placeholder="যেমন ষষ্ঠ–দশম শ্রেণি" value={form.eligibility} onChange={set("eligibility")} /></FieldLabel>
-        <FieldLabel label="এন্ট্রি ফি (টাকা)"><input className="field" inputMode="decimal" placeholder="০ = ফ্রি" value={form.fee} onChange={set("fee")} /></FieldLabel>
+        {!workspace.event.is_free && <FieldLabel label="এন্ট্রি ফি (টাকা)"><input className="field" inputMode="decimal" placeholder="০ = ফ্রি" value={form.fee} onChange={set("fee")} /></FieldLabel>}
         <FieldLabel label="সিট সংখ্যা"><input className="field" inputMode="numeric" placeholder="খালি = সীমা নেই" value={form.capacity} onChange={set("capacity")} /></FieldLabel>
       </div>
     </FormDrawer>
@@ -180,14 +180,14 @@ export function Fields({ workspace, reload }: Props) {
         render={(field) => (
           <RowShell
             title={field.label}
-            badges={<>{field.required && <Badge tone="amber" plain>বাধ্যতামূলক</Badge>}<Badge plain>{fieldTypeLabel(field.field_type)}</Badge></>}
+            badges={<>{field.required && <Badge tone="amber" plain>বাধ্যতামূলক</Badge>}<Badge plain>{fieldTypeLabel(field.field_type)}</Badge><Badge plain tone="green">{askedOf(field, event.segments)}</Badge></>}
             meta={field.options.length > 0 ? field.options.join(" · ") : field.description}
             onEdit={() => setEditing(field)}
             onDelete={() => remove(field)}
           />
         )}
       />
-      {editing && <FieldForm field={editing === "new" ? null : editing} saving={saving} onClose={() => setEditing(null)} onSave={async (body, id) => {
+      {editing && <FieldForm field={editing === "new" ? null : editing} segments={event.segments} saving={saving} onClose={() => setEditing(null)} onSave={async (body, id) => {
         setSaving(true);
         const ok = await act(() => api.saveField(event.id, body, id).then(reload), id ? "প্রশ্ন আপডেট হয়েছে" : "প্রশ্ন যোগ হয়েছে");
         setSaving(false);
@@ -197,20 +197,42 @@ export function Fields({ workspace, reload }: Props) {
   );
 }
 
-function FieldForm({ field, saving, onClose, onSave }: { field: CustomField | null; saving: boolean; onClose: () => void; onSave: (body: object, id?: number) => void }) {
+/** Who is asked this question, as a short label. */
+function askedOf(field: CustomField, segments: Segment[]) {
+  if (!field.segment_ids?.length) return "সবার জন্য";
+  const names = segments.filter((segment) => field.segment_ids.includes(segment.id)).map((segment) => segment.name);
+  return names.length > 0 ? names.join(", ") : "মুছে ফেলা সেগমেন্ট";
+}
+
+function FieldForm({ field, segments, saving, onClose, onSave }: { field: CustomField | null; segments: Segment[]; saving: boolean; onClose: () => void; onSave: (body: object, id?: number) => void }) {
   const [label, setLabel] = useState(field?.label || "");
   const [description, setDescription] = useState(field?.description || "");
   const [type, setType] = useState(field?.field_type || "text");
   const [options, setOptions] = useState((field?.options || []).join("\n"));
   const [required, setRequired] = useState(field?.required || false);
+  const [scoped, setScoped] = useState(Boolean(field?.segment_ids?.length));
+  const [segmentIds, setSegmentIds] = useState<number[]>(field?.segment_ids || []);
+  const [scopeError, setScopeError] = useState("");
+  const chosen = segmentIds.filter((id) => segments.some((segment) => segment.id === id));
+  const toggle = (id: number) => {
+    setScopeError("");
+    setSegmentIds((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]));
+  };
   return (
-    <FormDrawer title={field ? "প্রশ্ন এডিট" : "নতুন প্রশ্ন"} saving={saving} onClose={onClose} onSubmit={() => onSave({
-      label,
-      description,
-      field_type: type,
-      required,
-      options: fieldNeedsOptions(type) ? options.split(/[\n,]/).map((item) => item.trim()).filter(Boolean) : [],
-    }, field?.id)}>
+    <FormDrawer title={field ? "প্রশ্ন এডিট" : "নতুন প্রশ্ন"} saving={saving} onClose={onClose} onSubmit={() => {
+      if (scoped && chosen.length === 0) {
+        setScopeError("অন্তত একটি সেগমেন্ট বেছে নিন");
+        return;
+      }
+      onSave({
+        label,
+        description,
+        field_type: type,
+        required,
+        options: fieldNeedsOptions(type) ? options.split(/[\n,]/).map((item) => item.trim()).filter(Boolean) : [],
+        segment_ids: scoped ? chosen : [],
+      }, field?.id);
+    }}>
       <FieldLabel label="প্রশ্ন"><input className="field" required placeholder="যেমন শিক্ষাপ্রতিষ্ঠানের নাম" value={label} onChange={(e) => setLabel(e.target.value)} /></FieldLabel>
       <FieldLabel label="উত্তরের ধরন">
         <select className="field" value={type} onChange={(e) => setType(e.target.value)}>
@@ -225,6 +247,24 @@ function FieldForm({ field, saving, onClose, onSave }: { field: CustomField | nu
       )}
       <FieldLabel label="সাহায্যকারী লেখা (ঐচ্ছিক)"><input className="field" placeholder="প্রশ্নের নিচে ছোট করে দেখাবে" value={description} onChange={(e) => setDescription(e.target.value)} /></FieldLabel>
       <label className="option"><input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} /><span><strong>বাধ্যতামূলক</strong><span className="block text-sm muted">উত্তর না দিলে রেজিস্ট্রেশন এগোবে না</span></span></label>
+      {segments.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-sm font-semibold">কাদের জিজ্ঞেস করা হবে</legend>
+          <label className="option"><input type="radio" name="field-scope" checked={!scoped} onChange={() => setScoped(false)} /><span><strong>সবাইকে</strong><span className="block text-sm muted">যে সেগমেন্টই বেছে নিন</span></span></label>
+          <label className="option"><input type="radio" name="field-scope" checked={scoped} onChange={() => setScoped(true)} /><span><strong>নির্দিষ্ট সেগমেন্টে</strong><span className="block text-sm muted">শুধু যাঁরা নিচের কোনো সেগমেন্ট বেছে নেবেন</span></span></label>
+          {scoped && (
+            <div className="grid gap-2 pl-6">
+              {segments.map((segment) => (
+                <label key={segment.id} className="option !py-2">
+                  <input type="checkbox" checked={segmentIds.includes(segment.id)} onChange={() => toggle(segment.id)} />
+                  <span>{segment.name}</span>
+                </label>
+              ))}
+              {scopeError && <p className="notice notice-error" role="alert">{scopeError}</p>}
+            </div>
+          )}
+        </fieldset>
+      )}
     </FormDrawer>
   );
 }

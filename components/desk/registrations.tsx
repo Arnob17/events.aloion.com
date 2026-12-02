@@ -9,7 +9,7 @@ import { PAY_METHODS, payMethodLabel } from "@/components/pay-method";
 import { Drawer, EmptyState, StatusBadge, useAction, useConfirm, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { money, num, personName, timeOnly, when, whenDay } from "@/lib/format";
-import type { Registration, Workspace } from "@/lib/types";
+import type { CustomField, Registration, Workspace } from "@/lib/types";
 
 const PAGE = 50;
 
@@ -294,7 +294,7 @@ function Details({ workspace, row }: { workspace: Workspace; row: Registration }
       )}
       {workspace.event.fields.length > 0 && (
         <Group title="রেজিস্ট্রেশন প্রশ্নের উত্তর">
-          {workspace.event.fields.map((field) => (
+          {workspace.event.fields.filter((field) => asks(field, row.segments.map((segment) => segment.id)) || row.answers.some((answer) => answer.field_id === field.id)).map((field) => (
             <Line key={field.id} label={field.label}>{row.answers.find((answer) => answer.field_id === field.id)?.value || <span className="muted">—</span>}</Line>
           ))}
         </Group>
@@ -321,6 +321,11 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/** Whether someone in these segments is asked this question. */
+function asks(field: CustomField, segmentIds: number[]) {
+  return !field.segment_ids?.length || field.segment_ids.some((id) => segmentIds.includes(id));
+}
+
 function answerState(row: Registration, workspace: Workspace) {
   const out: Record<number, Answer> = {};
   for (const field of workspace.event.fields) {
@@ -344,23 +349,25 @@ function EditForm({ workspace, row, onCancel, onSaved }: { workspace: Workspace;
   const [answers, setAnswers] = useState(() => answerState(row, workspace));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const asked = event.fields.filter((field) => asks(field, segmentIds));
 
   async function save(submit: React.FormEvent) {
     submit.preventDefault();
     setSaving(true);
     setError("");
     try {
-      let next = await api.editRegistration(event.id, row.public_code, {
+      // Segments first: the server checks answers against the registration's current segments.
+      const before = row.segments.map((segment) => segment.id).sort().join(",");
+      if ([...segmentIds].sort().join(",") !== before) await api.setRegistrationSegments(event.id, row.public_code, segmentIds);
+      const next = await api.editRegistration(event.id, row.public_code, {
         name,
         email,
         phone,
         payment_method: method,
         transaction_id: trx,
         ...(event.food_enabled ? { meal_id: mealId } : {}),
-        answers: event.fields.map((field) => ({ field_id: field.id, value: answers[field.id]?.value || "", values: answers[field.id]?.values || [] })),
+        answers: asked.map((field) => ({ field_id: field.id, value: answers[field.id]?.value || "", values: answers[field.id]?.values || [] })),
       });
-      const before = row.segments.map((segment) => segment.id).sort().join(",");
-      if ([...segmentIds].sort().join(",") !== before) next = await api.setRegistrationSegments(event.id, row.public_code, segmentIds);
       await onSaved(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "সেভ হয়নি");
@@ -385,7 +392,7 @@ function EditForm({ workspace, row, onCancel, onSaved }: { workspace: Workspace;
               <label key={segment.id} className="option !py-2">
                 <input type="checkbox" checked={segmentIds.includes(segment.id)} onChange={() => setSegmentIds((ids) => (ids.includes(segment.id) ? ids.filter((id) => id !== segment.id) : [...ids, segment.id]))} />
                 <span className="flex-1">{segment.name}</span>
-                <span className="text-sm muted">{money(segment.fee_amount, event.currency)}</span>
+                {!event.is_free && <span className="text-sm muted">{money(segment.fee_amount, event.currency)}</span>}
               </label>
             ))}
           </div>
@@ -410,7 +417,7 @@ function EditForm({ workspace, row, onCancel, onSaved }: { workspace: Workspace;
           </select>
         </FieldLabel>
       )}
-      {event.fields.map((field) => (
+      {asked.map((field) => (
         <FieldInput key={field.id} field={field} value={answers[field.id]} onChange={(value) => setAnswers({ ...answers, [field.id]: value })} />
       ))}
       {error && <p className="notice notice-error" role="alert">{error}</p>}

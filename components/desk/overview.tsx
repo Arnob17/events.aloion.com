@@ -48,7 +48,7 @@ export function Overview({ workspace, reload }: { workspace: Workspace; reload: 
   const base = `/organizer/events/${event.id}`;
   const actions = workspace.actions.filter((action) => ACTIONS[action]);
   const windowState = registrationWindow(event);
-  const fee = event.fee_amount > 0 || event.segments.some((segment) => segment.fee_amount > 0);
+  const fee = !event.is_free && (event.fee_amount > 0 || event.segments.some((segment) => segment.fee_amount > 0));
 
   // Back from the re-login: run the action the organizer confirmed before leaving.
   useEffect(() => {
@@ -109,7 +109,7 @@ export function Overview({ workspace, reload }: { workspace: Workspace; reload: 
     { done: workspace.checklist.has_schedule, label: "শুরুর তারিখ ও সময়", href: `${base}/settings` },
     { done: workspace.checklist.has_location, label: "ভেন্যু বা অনলাইন লিংক", href: `${base}/settings` },
     { done: Boolean(event.registration_closes_at), label: "রেজিস্ট্রেশনের শেষ তারিখ", href: `${base}/settings` },
-    ...(fee ? [{ done: Boolean(event.bkash_number || event.nagad_number), label: "বিকাশ বা নগদ নম্বর", href: `${base}/settings` }] : []),
+    ...(fee ? [{ done: Boolean(event.bkash_number || event.nagad_number || event.rocket_number), label: "বিকাশ, নগদ বা রকেট নম্বর", href: `${base}/settings` }] : []),
     { done: Boolean(event.cover_image_url), label: "কভার ছবি", href: `${base}/settings` },
   ];
 

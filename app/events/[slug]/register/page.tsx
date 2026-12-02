@@ -7,13 +7,13 @@ import { AccountGate } from "@/components/account-gate";
 import { FieldInput, hasAnswer, type Answer } from "@/components/field-input";
 import { FieldLabel } from "@/components/field-label";
 import { GiftIcon, UtensilsIcon } from "@/components/icons";
-import { PAY_METHODS, payNumber, type PayMethod } from "@/components/pay-method";
+import { PAY_METHODS, WalletLogo, offeredMethods, payNumber, type PayMethod } from "@/components/pay-method";
 import { RegistrationCard } from "@/components/registration-card";
 import { PageLoading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { money, personName, registrationWindow, timeLeft, when } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import type { PublicEvent, Registration } from "@/lib/types";
+import type { CustomField, PublicEvent, Registration } from "@/lib/types";
 
 type Step = "segments" | "details" | "food" | "payment" | "review";
 
@@ -88,23 +88,25 @@ export default function RegisterPage() {
   const needsSegments = event.allow_segment_registration && event.segments.length > 0;
   const mustPickSegment = needsSegments && event.segments.some((segment) => segment.registration_required);
   const needsFood = event.food_enabled && event.meals.length > 0;
+  const free = Boolean(event.is_free);
   const total = registrationTotal(event, segments);
-  const needsPay = total > 0;
+  const needsPay = !free && total > 0;
+  const fields = askedFields(event.fields, segments);
   const steps: Step[] = [
     ...(needsSegments ? (["segments"] as const) : []),
-    ...(event.fields.length > 0 ? (["details"] as const) : []),
+    ...(fields.length > 0 ? (["details"] as const) : []),
     ...(needsFood ? (["food"] as const) : []),
     ...(needsPay ? (["payment"] as const) : []),
     "review",
   ];
   const current = steps[Math.min(step, steps.length - 1)];
-  const missingField = event.fields.find((field) => field.required && !hasAnswer(field, answers[field.id]));
+  const missingField = fields.find((field) => field.required && !hasAnswer(field, answers[field.id]));
 
   function blocker(): string {
     if (current === "segments" && mustPickSegment && segments.length === 0) return "অন্তত একটি সেগমেন্ট বেছে নিন";
     if (current === "details" && missingField) return `"${missingField.label}" পূরণ করুন`;
     if (current === "food" && !mealId) return "একটি খাবার বেছে নিন";
-    if (current === "payment" && !method) return "বিকাশ বা নগদ বেছে নিন";
+    if (current === "payment" && !method) return "বিকাশ, নগদ বা রকেট বেছে নিন";
     if (current === "payment" && !trx.trim()) return "ট্রানজাকশন আইডি দিন";
     return "";
   }
@@ -128,7 +130,7 @@ export default function RegisterPage() {
         meal_id: mealId,
         payment_method: needsPay ? method : "",
         transaction_id: needsPay ? trx.trim() : "",
-        answers: event.fields.map((field) => ({ field_id: field.id, value: answers[field.id]?.value || "", values: answers[field.id]?.values || [] })),
+        answers: fields.map((field) => ({ field_id: field.id, value: answers[field.id]?.value || "", values: answers[field.id]?.values || [] })),
       });
       setDone(registration);
       window.scrollTo({ top: 0 });
@@ -168,7 +170,7 @@ export default function RegisterPage() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-3">
                       <strong className="break-words">{segment.name}</strong>
-                      <span className="shrink-0 text-sm font-semibold">{money(segment.fee_amount, event.currency)}</span>
+                      {!free && <span className="shrink-0 text-sm font-semibold">{money(segment.fee_amount, event.currency)}</span>}
                     </span>
                     {segment.description && <span className="mt-0.5 block text-sm muted">{segment.description}</span>}
                     <span className="mt-1 block text-xs muted">{[segment.starts_at ? when(segment.starts_at, event.timezone) : "", segment.location, full ? "সিট পূর্ণ" : ""].filter(Boolean).join(" · ")}</span>
@@ -182,7 +184,7 @@ export default function RegisterPage() {
         {current === "details" && (
           <div className="space-y-4">
             <StepTitle title="আপনার তথ্য" note="অর্গানাইজার এই তথ্যগুলো চেয়েছেন। * চিহ্নিত ঘর বাধ্যতামূলক।" />
-            {event.fields.map((field) => <FieldInput key={field.id} field={field} value={answers[field.id]} onChange={(value) => setAnswers({ ...answers, [field.id]: value })} />)}
+            {fields.map((field) => <FieldInput key={field.id} field={field} value={answers[field.id]} onChange={(value) => setAnswers({ ...answers, [field.id]: value })} />)}
           </div>
         )}
 
@@ -219,7 +221,7 @@ export default function RegisterPage() {
               <ReviewRow label="সেগমেন্ট" onEdit={needsSegments ? () => setStep(steps.indexOf("segments")) : undefined}>
                 {segments.length === 0 ? "শুধু মূল ইভেন্ট" : event.segments.filter((segment) => segments.includes(segment.id)).map((segment) => segment.name).join(", ")}
               </ReviewRow>
-              {event.fields.map((field) => (
+              {fields.map((field) => (
                 <ReviewRow key={field.id} label={field.label} onEdit={() => setStep(steps.indexOf("details"))}>
                   {answers[field.id]?.values?.join(", ") || (field.field_type === "checkbox" ? (answers[field.id]?.value === "true" ? "হ্যাঁ" : "না") : answers[field.id]?.value) || "—"}
                 </ReviewRow>
@@ -236,7 +238,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <FeeSummary event={event} segmentIds={segments} />
+        {!free && <FeeSummary event={event} segmentIds={segments} />}
         {error && <p className="notice notice-error mt-4" role="alert">{error}</p>}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <button className="btn btn-ghost" disabled={step === 0} onClick={() => setStep((value) => value - 1)}>পেছনে</button>
@@ -272,7 +274,13 @@ function ReviewRow({ label, onEdit, children }: { label: string; onEdit?: () => 
   );
 }
 
+/** Questions asked of someone who picked these segments. */
+function askedFields(fields: CustomField[], segmentIds: number[]) {
+  return fields.filter((field) => !field.segment_ids?.length || field.segment_ids.some((id) => segmentIds.includes(id)));
+}
+
 function registrationTotal(event: PublicEvent, segmentIds: number[]) {
+  if (event.is_free) return 0;
   const selected = event.segments.filter((segment) => segmentIds.includes(segment.id));
   return (event.fee_amount || 0) + selected.reduce((sum, segment) => sum + (segment.fee_amount || 0), 0);
 }
@@ -304,14 +312,14 @@ function FeeSummary({ event, segmentIds }: { event: PublicEvent; segmentIds: num
 function PaymentStep({ event, total, method, trx, onMethod, onTrx }: { event: PublicEvent; total: number; method: PayMethod | ""; trx: string; onMethod: (method: PayMethod) => void; onTrx: (value: string) => void }) {
   const number = method ? payNumber(event, method) : "";
   const wallet = PAY_METHODS.find((item) => item.id === method);
+  const offered = offeredMethods(event);
   return (
     <div className="space-y-4">
       <StepTitle title={`${money(total, event.currency)} পাঠান`} note="যে ওয়ালেট থেকে টাকা পাঠাবেন সেটি বেছে নিন, তারপর ট্রানজাকশন আইডি দিন। অর্গানাইজার মিলিয়ে কনফার্ম করবেন।" />
-      <div className="grid grid-cols-2 gap-2">
-        {PAY_METHODS.map((item) => (
+      <div className={`grid gap-2 ${offered.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        {offered.map((item) => (
           <button key={item.id} type="button" aria-pressed={method === item.id} className="option justify-center" onClick={() => onMethod(item.id)}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={item.logo} alt={item.label} className="h-9 w-auto max-w-full object-contain" />
+            <WalletLogo method={item} />
           </button>
         ))}
       </div>

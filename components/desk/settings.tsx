@@ -31,9 +31,11 @@ function formFrom(workspace: Workspace) {
     rules: event.rules,
     faq: (event.faq || []) as FAQ[],
     code_prefix: workspace.code_prefix,
+    is_free: Boolean(event.is_free),
     fee_amount: String(event.fee_amount || 0),
     bkash_number: event.bkash_number || "",
     nagad_number: event.nagad_number || "",
+    rocket_number: event.rocket_number || "",
     capacity: event.capacity ? String(event.capacity) : "",
     waitlist_enabled: event.waitlist_enabled,
     allow_multiple_registrations: workspace.allow_multiple_registrations,
@@ -135,13 +137,22 @@ export function Settings({ workspace, reload }: { workspace: Workspace; reload: 
               <span className="field-hint">ইভেন্টের পাতায় কাউন্টডাউনসহ দেখাবে।</span>
             </FieldLabel>
             <FieldLabel label="মোট সিট"><input className="field" inputMode="numeric" value={form.capacity} onChange={text("capacity")} placeholder="খালি = সীমা নেই" /></FieldLabel>
-            <FieldLabel label="মূল রেজিস্ট্রেশন ফি (টাকা)">
-              <input className="field" inputMode="decimal" value={form.fee_amount} onChange={text("fee_amount")} />
-              <span className="field-hint">সেগমেন্টের ফি আলাদা, সেগমেন্ট পাতায় দিন।</span>
-            </FieldLabel>
-            <FieldLabel label="বিকাশ নম্বর"><input className="field" inputMode="tel" value={form.bkash_number} onChange={text("bkash_number")} placeholder="০১XXXXXXXXX" /></FieldLabel>
-            <FieldLabel label="নগদ নম্বর"><input className="field" inputMode="tel" value={form.nagad_number} onChange={text("nagad_number")} placeholder="০১XXXXXXXXX" /></FieldLabel>
           </div>
+          <div className="mt-4">
+            <FreeOrPaid free={form.is_free} onChange={(free) => set("is_free", free)} />
+          </div>
+          {!form.is_free && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <FieldLabel label="মূল রেজিস্ট্রেশন ফি (টাকা)">
+                <input className="field" inputMode="decimal" value={form.fee_amount} onChange={text("fee_amount")} />
+                <span className="field-hint">সেগমেন্টের ফি আলাদা, সেগমেন্ট পাতায় দিন।</span>
+              </FieldLabel>
+              <FieldLabel label="বিকাশ নম্বর"><input className="field" inputMode="tel" value={form.bkash_number} onChange={text("bkash_number")} placeholder="০১XXXXXXXXX" /></FieldLabel>
+              <FieldLabel label="নগদ নম্বর"><input className="field" inputMode="tel" value={form.nagad_number} onChange={text("nagad_number")} placeholder="০১XXXXXXXXX" /></FieldLabel>
+              <FieldLabel label="রকেট নম্বর"><input className="field" inputMode="tel" value={form.rocket_number} onChange={text("rocket_number")} placeholder="০১XXXXXXXXXX" /></FieldLabel>
+              <p className="text-sm muted md:col-span-2">যে ওয়ালেটের নম্বর দেবেন, রেজিস্ট্রেশনে শুধু সেগুলোই দেখাবে।</p>
+            </div>
+          )}
           <div className="mt-4 grid gap-2 md:grid-cols-2">
             <label className="option"><input type="checkbox" checked={form.waitlist_enabled} onChange={(e) => set("waitlist_enabled", e.target.checked)} /><span><strong>সিট পূর্ণ হলে ওয়েটলিস্ট</strong><span className="block text-sm muted">পরে সিট খালি হলে কনফার্ম করতে পারবেন</span></span></label>
             <label className="option"><input type="checkbox" checked={form.allow_multiple_registrations} onChange={(e) => set("allow_multiple_registrations", e.target.checked)} /><span><strong>একজন একাধিকবার রেজিস্টার করতে পারবেন</strong><span className="block text-sm muted">সাধারণত বন্ধ রাখুন</span></span></label>
@@ -211,6 +222,25 @@ export function Settings({ workspace, reload }: { workspace: Workspace; reload: 
         </div>
       </div>}
     </form>
+  );
+}
+
+/** Free events skip fees, wallet numbers and the payment step entirely. */
+export function FreeOrPaid({ free, onChange }: { free: boolean; onChange: (free: boolean) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-semibold">রেজিস্ট্রেশন ফি</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="option">
+          <input type="radio" name="pricing" checked={free} onChange={() => onChange(true)} />
+          <span><strong>ফ্রি ইভেন্ট</strong><span className="block text-sm muted">কোনো ফি নেই, পেমেন্টের ধাপ দেখাবে না</span></span>
+        </label>
+        <label className="option">
+          <input type="radio" name="pricing" checked={!free} onChange={() => onChange(false)} />
+          <span><strong>পেইড ইভেন্ট</strong><span className="block text-sm muted">বিকাশ, নগদ বা রকেটে ফি নেওয়া হবে</span></span>
+        </label>
+      </div>
+    </fieldset>
   );
 }
 

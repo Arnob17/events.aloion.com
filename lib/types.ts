@@ -58,6 +58,8 @@ export interface CustomField {
   required: boolean;
   options: string[];
   validation: { min?: number; max?: number; max_length?: number };
+  /** Empty: asked of everyone. Otherwise only of people who pick one of these segments. */
+  segment_ids: number[];
   sort_order: number;
 }
 
@@ -120,6 +122,7 @@ export interface EventCard {
   status: EventStatus;
   visibility: string;
   featured: boolean;
+  is_free?: boolean;
   fee_amount: number;
   currency: string;
   capacity?: number | null;
@@ -147,6 +150,7 @@ export interface PublicEvent extends EventCard {
   food_enabled: boolean;
   bkash_number: string;
   nagad_number: string;
+  rocket_number?: string;
   segments: Segment[];
   fields: CustomField[];
   meals: Meal[];
@@ -279,9 +283,11 @@ export interface EventInput {
   map_url?: string;
   online_url?: string;
   registration_required?: boolean;
+  is_free?: boolean;
   fee_amount?: number;
   bkash_number?: string;
   nagad_number?: string;
+  rocket_number?: string;
   has_capacity?: boolean;
   capacity?: number;
   waitlist_enabled?: boolean;
